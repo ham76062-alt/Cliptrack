@@ -11,7 +11,11 @@
   var t=localStorage.getItem("cliptrack-theme");
   if(t!=="light"&&t!=="dark") t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";
   document.documentElement.setAttribute("data-theme",t);
-}catch(e){document.documentElement.setAttribute("data-theme","light");}})();
+}catch(e){document.documentElement.setAttribute("data-theme","light");}
+try{
+  var sess=JSON.parse(localStorage.getItem("cliptrack-session")||"null");
+  document.documentElement.setAttribute("data-auth",sess&&sess.access_token?"in":"out");
+}catch(e){document.documentElement.setAttribute("data-auth","out");}})();
 </script>
 <style>
   :root{
@@ -62,6 +66,18 @@
     html:not([data-theme]) .theme-toggle .icon-sun{display:block}
   }
   body,.card,.item,.stat,.sidebar,.bottom-nav,.theme-toggle{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+  /* ---------- login (login only) ---------- */
+  html[data-auth="out"] main,html[data-auth="out"] .sidebar,html[data-auth="out"] .bottom-nav{display:none!important}
+  html[data-auth="in"] .login-screen{display:none!important}
+  .login-screen{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:20px 16px;overflow-y:auto;background:var(--bg)}
+  .login-box{width:100%;max-width:420px;min-width:0}
+  .login-brand{font-size:34px;font-weight:800;letter-spacing:-.03em;text-align:center;margin:0 0 4px}
+  .login-brand span{color:var(--primary)}
+  .login-sub{color:var(--muted);text-align:center;margin:0 0 20px;font-size:15px}
+  .login-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 18px;min-width:0}
+  .login-card h1{font-size:22px;margin:0 0 16px;letter-spacing:-.01em}
+  .login-forgot{display:block;margin:14px auto 0;background:none;border:0;color:var(--primary);font-weight:600;font-size:14.5px;padding:8px;min-height:44px}
+  .btn[disabled]{opacity:.6}
   *,*::before,*::after{box-sizing:border-box}
   html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
   body{
@@ -120,7 +136,7 @@
   .field label{display:block;font-weight:700;font-size:15px;margin:0 0 7px}
   .field label .opt{color:var(--muted);font-weight:500}
   .field .hint{color:var(--muted);font-size:13.5px;margin:6px 0 0}
-  input[type="text"],input[type="url"],input[type="search"],input[type="date"],input[type="time"],
+  input[type="text"],input[type="email"],input[type="password"],input[type="url"],input[type="search"],input[type="date"],input[type="time"],
   select,textarea{
     display:block;width:100%;min-width:0;max-width:100%;
     min-height:52px;padding:12px 14px;font-size:16px;
@@ -251,6 +267,30 @@
   <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
   <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
 </button>
+
+<section class="login-screen" id="login-screen" aria-label="Log in">
+  <div class="login-box">
+    <p class="login-brand">Clip<span>Track</span></p>
+    <p class="login-sub">Your clipping posts, in one place.</p>
+    <div class="login-card">
+      <h1>Log in</h1>
+      <div class="alert alert-error" id="login-error" role="alert"></div>
+      <div class="alert" id="login-info" role="status" style="background:var(--primary-soft);color:var(--primary)"></div>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" autocomplete="email" inputmode="email" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn" style="min-height:56px;font-size:17px;font-weight:800">Log in</button>
+      </form>
+      <button type="button" class="login-forgot" id="login-forgot">Forgot password?</button>
+    </div>
+  </div>
+</section>
 
 <nav class="sidebar" aria-label="Main">
   <div class="brand">Clip<span>Track</span></div>
@@ -439,6 +479,11 @@
   <section class="view" id="view-settings">
     <div class="view-head"><h1>Settings</h1><p>Backup and move your records.</p></div>
     <div class="card">
+      <h2>Account</h2>
+      <p class="sub" id="account-email">Not logged in</p>
+      <button type="button" class="btn btn-block" id="logout-btn">Log out</button>
+    </div>
+    <div class="card">
       <h2>Your data</h2>
       <p class="sub" id="settings-counts"></p>
       <p class="sub" id="sync-status">Sync: starting…</p>
@@ -588,6 +633,57 @@ function save(){
   schedulePush();
 }
 
+/* ---------- one-time seed (accounts + campaigns) ---------- */
+var SEEDED_KEY = "cliptrack-seeded-v1";
+var SEED_ACCOUNTS = [
+  ["Instagram","@clipblit.z","a9380f04-b39e-5365-8627-38e0a4031fc9"],
+  ["Instagram","@gamingclipz26","b57a26f2-5b9c-5de3-bad4-4f2afce552d2"],
+  ["Instagram","@mena.ethestixs","9979c20b-6aa4-5389-a5dd-533a1f53a8ec"],
+  ["Instagram","@stick_ifz","1cc1b98c-6d56-5f5d-8ea2-a96cba116baf"],
+  ["Instagram","@stickfightstories","daa7fd32-6e52-5fd3-b27b-32493741ba81"],
+  ["TikTok","@clipblit.z","cef72b3d-b95a-5130-a837-6f5a0b006d1f"],
+  ["TikTok","@gamingclipz263","bc9fe0bd-ef30-5314-bfce-f6c40837611f"],
+  ["TikTok","@menaethestixs","2e5e029a-4cde-5a1a-a355-5d5259667842"],
+  ["TikTok","@stickfightstories","a2a5688b-6b1e-5409-adc4-1b681fd0c8e2"],
+  ["TikTok","@streamerclipblitz","7b0d1f7c-cfaa-5f52-b1e2-c012ad64e4fb"],
+  ["TikTok","@viralclipz.ai","cfa8451a-17cf-55df-94f6-b6cffb0cf564"],
+  ["YouTube","@streamerclipblitz","1e19a971-6fe8-5f35-ab0f-b6e74d24eefb"],
+  ["YouTube","@stickfightstories1","017320aa-70e4-537b-bce8-bd4ff40d5d6f"],
+  ["YouTube","@funnyanimalscompliation","3cbf4a7c-250f-5f65-92a0-2752462d3c24"],
+  ["YouTube","@menaethestic","2082d12f-3b0a-5a2d-a196-c222082559ae"],
+  ["YouTube","@aimotiongh","3826005d-30b5-5db3-b3e6-447aeeca98f3"]
+];
+var SEED_CAMPAIGNS = [
+  ["Spyro A Realm Beyond","active","68196fa2-b7a3-5b2f-b862-da33a4ceefbd"],
+  ["GTA AURIX232","active","8da1e855-9fd6-52ab-a29c-f768fc0c7dab"],
+  ["Fib Club","active","699f6eb1-f4b6-524d-8288-d68bbc1fd7c5"],
+  ["Boxabl","active","5be3a7c3-1feb-5b6f-8db2-26b541947f2b"],
+  ["Simpsons Hit & Run","inactive","ebadf153-67fd-59d6-9374-7777f2bf71ee"]
+];
+function seedDefaults(){
+  var seeded=null;
+  try{ seeded=localStorage.getItem(SEEDED_KEY); }catch(e){}
+  if(seeded) return false;
+  var now=Date.now(), changed=false;
+  if(!state.accounts.length){
+    SEED_ACCOUNTS.forEach(function(a){
+      state.accounts.push({id:a[2],platform:a[0],username:a[1],description:"",createdAt:now});
+    });
+    changed=true;
+  }
+  if(!state.campaigns.length){
+    SEED_CAMPAIGNS.forEach(function(c){
+      state.campaigns.push({id:c[2],name:c[0],description:"",status:c[1],createdAt:now});
+    });
+    changed=true;
+  }
+  /* Flag is set even if lists already had data, so deleting seeded
+     rows later never brings them back on reload. */
+  try{ localStorage.setItem(SEEDED_KEY,"1"); }catch(e){}
+  if(changed) saveLocal();
+  return changed;
+}
+
 /* ---------- Supabase sync ---------- */
 var SUPABASE_URL = "https://vukwidadaixetvoylroz.supabase.co";
 var SUPABASE_KEY = "sb_publishable_palBv4WswtwJ-HUfZEPqNw__4WqqeBE";
@@ -596,16 +692,82 @@ var syncTimer=null, syncing=false, syncQueued=false;
 function setSyncStatus(msg){
   var el=$("sync-status"); if(el) el.textContent="Sync: "+msg;
 }
+/* ---------- Supabase Auth (login only) ---------- */
+var SESSION_KEY="cliptrack-session";
+var session=null;
+try{ session=JSON.parse(localStorage.getItem(SESSION_KEY)||"null"); }catch(e){ session=null; }
+if(session&&!session.access_token) session=null;
+function saveSession(data){
+  if(!data||!data.access_token){session=null;try{localStorage.removeItem(SESSION_KEY);}catch(e){}return;}
+  session={access_token:data.access_token,refresh_token:data.refresh_token||(session?session.refresh_token:""),
+    expires_at:data.expires_at||(Math.floor(Date.now()/1000)+(data.expires_in||3600)),
+    user:data.user||(session?session.user:null)};
+  try{localStorage.setItem(SESSION_KEY,JSON.stringify(session));}catch(e){}
+}
+function clearSession(){saveSession(null);}
+function sessionEmail(){return session&&session.user&&session.user.email?session.user.email:"";}
+function showLogin(){
+  document.documentElement.setAttribute("data-auth","out");
+  var el=$("account-email"); if(el) el.textContent="Not logged in";
+}
+function showApp(){
+  document.documentElement.setAttribute("data-auth","in");
+  var el=$("account-email"); if(el) el.textContent=sessionEmail()?"Logged in as "+sessionEmail():"Logged in";
+}
+function authError(data,status){
+  var m=(data&&(data.error_description||data.msg||data.message||data.error))||"";
+  if(status===400||status===401) return "Wrong email or password. Try again.";
+  return m||("Login failed ("+status+"). Try again.");
+}
+function authFetch(path,body,token){
+  return fetch(SUPABASE_URL+"/auth/v1/"+path,{method:"POST",
+    headers:{"apikey":SUPABASE_KEY,"Authorization":"Bearer "+(token||SUPABASE_KEY),"Content-Type":"application/json"},
+    body:body?JSON.stringify(body):undefined}).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(data){
+        if(!r.ok){var err=new Error(authError(data,r.status));err.status=r.status;throw err;}
+        return data;
+      });
+    });
+}
+var refreshing=null;
+function refreshSession(){
+  if(!session||!session.refresh_token) return Promise.reject(new Error("No session"));
+  if(refreshing) return refreshing;
+  refreshing=authFetch("token?grant_type=refresh_token",{refresh_token:session.refresh_token})
+    .then(function(data){saveSession(data);showApp();return session;})
+    .catch(function(err){
+      /* Offline: keep the saved session so local records stay usable. */
+      if(err&&err.status){clearSession();showLogin();}
+      throw err;
+    })
+    .then(function(v){refreshing=null;return v;},function(e){refreshing=null;throw e;});
+  return refreshing;
+}
+function ensureFreshSession(){
+  if(!session) return Promise.reject(new Error("Log in first"));
+  if(session.expires_at&&session.expires_at-Math.floor(Date.now()/1000)>60) return Promise.resolve(session);
+  return refreshSession().catch(function(err){
+    if(session) return session; /* offline fallback after login */
+    throw err;
+  });
+}
 function sbHeaders(extra){
-  var h={"apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Content-Type":"application/json"};
+  var token=session&&session.access_token?session.access_token:SUPABASE_KEY;
+  var h={"apikey":SUPABASE_KEY,"Authorization":"Bearer "+token,"Content-Type":"application/json"};
   if(extra) for(var k in extra) h[k]=extra[k];
   return h;
 }
-function sbFetch(path,opts){
-  opts=opts||{}; opts.headers=sbHeaders(opts.headers);
-  return fetch(SUPABASE_URL+"/rest/v1/"+path,opts).then(function(r){
-    if(!r.ok) throw new Error("Supabase "+r.status);
-    return r.status===204?null:r.json().catch(function(){return null;});
+function sbFetch(path,opts,retried){
+  opts=opts||{};
+  return ensureFreshSession().then(function(){
+    var o={method:opts.method,body:opts.body,headers:sbHeaders(opts.headers)};
+    return fetch(SUPABASE_URL+"/rest/v1/"+path,o).then(function(r){
+      if(r.status===401&&!retried&&session&&session.refresh_token){
+        return refreshSession().then(function(){return sbFetch(path,opts,true);});
+      }
+      if(!r.ok) throw new Error("Supabase "+r.status);
+      return r.status===204?null:r.json().catch(function(){return null;});
+    });
   });
 }
 function idsOf(list){var m={};list.forEach(function(x){m[x.id]=1;});return m;}
@@ -643,6 +805,7 @@ function deleteRows(table,ids){
 }
 function removedIds(prev,list){var cur=idsOf(list);return Object.keys(prev).filter(function(id){return !cur[id];});}
 function pushToSupabase(){
+  if(!session){setSyncStatus("log in to sync");return Promise.resolve();}
   if(syncing){syncQueued=true;return Promise.resolve();}
   syncing=true; setSyncStatus("syncing…");
   var delPosts=removedIds(lastSyncedIds.posts,state.posts);
@@ -667,6 +830,7 @@ function pushToSupabase(){
     });
 }
 function schedulePush(){
+  if(!session) return;
   clearTimeout(syncTimer);
   syncTimer=setTimeout(pushToSupabase,500);
 }
@@ -699,6 +863,7 @@ function mergeServer(campaigns,accounts,posts){
   lastSyncedIds={campaigns:idsOf(sCampaigns),accounts:idsOf(sAccounts),posts:idsOf(sPosts)};
 }
 function pullFromSupabase(){
+  if(!session){setSyncStatus("log in to sync");return Promise.resolve();}
   setSyncStatus("connecting to Supabase…");
   return Promise.all([
     sbFetch("campaigns?select=*"),
@@ -706,13 +871,15 @@ function pullFromSupabase(){
     sbFetch("video_posts?select=*")
   ]).then(function(res){
     mergeServer(res[0]||[],res[1]||[],res[2]||[]);
+    seedDefaults(); /* after merge, so server data is never duplicated */
     saveLocal(); renderAll();
     return pushToSupabase();
   }).catch(function(err){
+    if(seedDefaults()) renderAll();
     setSyncStatus("saved on this device only ("+err.message+") — run supabase.sql in Supabase, then reopen");
   });
 }
-window.addEventListener("online",function(){pullFromSupabase();});
+window.addEventListener("online",function(){if(session)pullFromSupabase();});
 function campaignById(id){for(var i=0;i<state.campaigns.length;i++)if(state.campaigns[i].id===id)return state.campaigns[i];return null;}
 function accountById(id){for(var i=0;i<state.accounts.length;i++)if(state.accounts[i].id===id)return state.accounts[i];return null;}
 function postCampaignName(p){var c=campaignById(p.campaignId);return c?c.name:(p.campaignName||"Deleted campaign");}
@@ -1110,6 +1277,8 @@ $("filter-clear").addEventListener("click",function(){
 
 /* ---------- settings: export / import ---------- */
 function renderSettings(){
+  var ae=$("account-email");
+  if(ae) ae.textContent=session?(sessionEmail()?"Logged in as "+sessionEmail():"Logged in"):"Not logged in";
   $("settings-counts").textContent=state.campaigns.length+" campaigns · "+state.accounts.length+" accounts · "+state.posts.length+" posts.";
 }
 $("export-btn").addEventListener("click",function(){
@@ -1270,9 +1439,48 @@ fillPlatformSelect($("account-platform"),false);
 fillPlatformSelect($("post-platform"),false);
 $("daily-date").value=todayStr();
 $("daily-date").addEventListener("change",renderDashboard);
+/* ---------- login / logout ---------- */
+function loginMessage(id,msg){
+  ["login-error","login-info"].forEach(function(x){var e=$(x);e.textContent="";e.classList.remove("show");});
+  if(msg){var el=$(id);el.textContent=msg;el.classList.add("show");}
+}
+$("login-form").addEventListener("submit",function(e){
+  e.preventDefault();
+  var email=$("login-email").value.trim(), password=$("login-password").value;
+  var btn=$("login-btn");
+  btn.disabled=true; btn.textContent="Logging in…"; loginMessage("login-error","");
+  authFetch("token?grant_type=password",{email:email,password:password})
+    .then(function(data){
+      saveSession(data);
+      $("login-password").value="";
+      showApp(); renderAll(); toast("Logged in");
+      pullFromSupabase();
+    })
+    .catch(function(err){
+      loginMessage("login-error",err&&err.status?err.message:"No connection. Check your internet and try again.");
+    })
+    .then(function(){btn.disabled=false;btn.textContent="Log in";});
+});
+$("login-forgot").addEventListener("click",function(){
+  var email=$("login-email").value.trim();
+  if(!email){loginMessage("login-error","Type your email first, then tap Forgot password.");$("login-email").focus();return;}
+  loginMessage("login-info","Sending reset email…");
+  authFetch("recover",{email:email})
+    .then(function(){loginMessage("login-info","Check your email for a password reset link.");})
+    .catch(function(){loginMessage("login-error","Could not send reset email. Check your connection and try again.");});
+});
+$("logout-btn").addEventListener("click",function(){
+  var token=session?session.access_token:null;
+  clearSession(); showLogin(); setSyncStatus("log in to sync");
+  if(token) fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",
+    headers:{"apikey":SUPABASE_KEY,"Authorization":"Bearer "+token}}).catch(function(){});
+  toast("Logged out");
+});
+
 migrateIds();
 showView("dashboard");
-pullFromSupabase();
+if(session){showApp();pullFromSupabase();}
+else{seedDefaults();renderAll();showLogin();setSyncStatus("log in to sync");}
 })();
 </script>
 </body>
