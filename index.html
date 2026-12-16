@@ -492,10 +492,10 @@ try{
     </div>
     <div class="card">
       <h2>Import records</h2>
-      <p class="sub">Importing merges with what you already have. Nothing is deleted, and duplicates are skipped.</p>
+      <p class="sub">Importing merges with what you already have. Nothing is deleted, and duplicates are skipped. Use a ClipTrack JSON backup, or a CSV/TXT accounts file: platform,username,description</p>
       <div class="field">
-        <label for="import-file">Backup file</label>
-        <input type="file" id="import-file" accept=".json,application/json" style="display:block;width:100%;min-width:0;max-width:100%;min-height:52px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font-size:15px" />
+        <label for="import-file">Import file (JSON, CSV or TXT)</label>
+        <input type="file" id="import-file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" style="display:block;width:100%;min-width:0;max-width:100%;min-height:52px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font-size:15px" />
       </div>
       <div class="alert" id="import-result" role="status"></div>
     </div>
@@ -1292,58 +1292,137 @@ $("export-btn").addEventListener("click",function(){
   setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
   toast("Backup exported");
 });
+function normalizePlatform(v){
+  var k=String(v||"").trim().toLowerCase().replace(/[\s_-]+/g,"");
+  var map={tiktok:"TikTok",instagram:"Instagram",ig:"Instagram",youtube:"YouTube",yt:"YouTube",
+    facebook:"Facebook",fb:"Facebook",x:"X",twitter:"X",other:"Other"};
+  return map[k]||"Other";
+}
+function accountKey(platform,username){
+  return normalizePlatform(platform).toLowerCase()+"|"+String(username||"").trim().toLowerCase().replace(/^@+/,"");
+}
+function parseCsvRows(text){
+  text=String(text||"").replace(/^\uFEFF/,"");
+  var firstLine=text.split(/\r\n|\r|\n/).filter(function(l){return l.trim();})[0]||"";
+  var delim=",";
+  [";", "\t"].forEach(function(d){ if(firstLine.split(d).length>firstLine.split(delim).length) delim=d; });
+  var rows=[],row=[],field="",quoted=false;
+  for(var i=0;i<text.length;i++){
+    var ch=text[i],next=text[i+1];
+    if(quoted){
+      if(ch==='"'&&next==='"'){field+='"';i++;}
+      else if(ch==='"'){quoted=false;}
+      else field+=ch;
+    }else if(ch==='"'&&field===""){quoted=true;}
+    else if(ch===delim){row.push(field);field="";}
+    else if(ch==="\r"||ch==="\n"){
+      if(ch==="\r"&&next==="\n")i++;
+      row.push(field);field="";
+      if(row.some(function(c){return String(c).trim()!=="";}))rows.push(row);
+      row=[];
+    }else field+=ch;
+  }
+  row.push(field);
+  if(row.some(function(c){return String(c).trim()!=="";}))rows.push(row);
+  return rows;
+}
+function parseAccountsCsv(text){
+  var rows=parseCsvRows(text);
+  if(!rows.length) throw new Error("empty");
+  var head=rows[0].map(function(c){return String(c||"").trim().toLowerCase().replace(/[\s_-]+/g,"");});
+  var idx={id:head.indexOf("id"),platform:head.indexOf("platform"),
+    username:Math.max(head.indexOf("username"),head.indexOf("handle"),head.indexOf("account")),
+    description:Math.max(head.indexOf("description"),head.indexOf("desc"),head.indexOf("notes"))};
+  var hasHeader=idx.platform>-1&&idx.username>-1;
+  var accounts=[],invalid=0;
+  rows.slice(hasHeader?1:0).forEach(function(r){
+    var a;
+    if(hasHeader){
+      a={id:idx.id>-1?r[idx.id]:"",platform:r[idx.platform],username:r[idx.username],
+         description:idx.description>-1?r[idx.description]:""};
+    }else if(r.length>=4&&isUuid(String(r[0]||"").trim())){
+      a={id:r[0],platform:r[1],username:r[2],description:r.slice(3).join(",")};
+    }else if(r.length>=2){
+      a={id:"",platform:r[0],username:r[1],description:r.slice(2).join(",")};
+    }else{a=null;}
+    if(!a||!String(a.platform||"").trim()||!String(a.username||"").trim()){invalid++;return;}
+    accounts.push({id:String(a.id||"").trim(),platform:normalizePlatform(a.platform),
+      username:String(a.username).trim(),description:String(a.description||"").trim()});
+  });
+  if(!accounts.length) throw new Error("no accounts");
+  return {accounts:accounts,invalid:invalid};
+}
 $("import-file").addEventListener("change",function(){
   var file=this.files&&this.files[0];
   var result=$("import-result");
   if(!file)return;
   var reader=new FileReader();
+  reader.onerror=function(){
+    result.textContent="Import failed — the file could not be read. Try again.";
+    result.className="alert alert-error show"; result.style.background=""; result.style.color="";
+    $("import-file").value="";
+  };
   reader.onload=function(){
     try{
-      var data=JSON.parse(String(reader.result||""));
-      var src=(data&&data.data&&typeof data.data==="object")?data.data:data;
-      var inC=Array.isArray(src.campaigns)?src.campaigns:[];
-      var inA=Array.isArray(src.accounts)?src.accounts:[];
-      var inP=Array.isArray(src.posts)?src.posts:[];
+      var text=String(reader.result||"").replace(/^\uFEFF/,"").trim();
+      if(!text) throw new Error("empty");
+      var inC=[],inA=[],inP=[],invalid=0;
+      if(text.charAt(0)==="{"||text.charAt(0)==="["){
+        var data=JSON.parse(text);
+        var src=(data&&data.data&&typeof data.data==="object")?data.data:data;
+        if(Array.isArray(src)) src={accounts:src};
+        inC=Array.isArray(src.campaigns)?src.campaigns:[];
+        inA=Array.isArray(src.accounts)?src.accounts:(Array.isArray(src.social_accounts)?src.social_accounts:[]);
+        inP=Array.isArray(src.posts)?src.posts:(Array.isArray(src.video_posts)?src.video_posts:[]);
+      }else{
+        var parsedCsv=parseAccountsCsv(text);
+        inA=parsedCsv.accounts; invalid=parsedCsv.invalid;
+      }
       if(!inC.length&&!inA.length&&!inP.length) throw new Error("empty");
       var added={c:0,a:0,p:0},skipped=0;
-      var cIds={},aIds={},pIds={};
-      state.campaigns.forEach(function(c){cIds[c.id]=1;});
-      state.accounts.forEach(function(a){aIds[a.id]=1;});
-      state.posts.forEach(function(p){pIds[p.id]=1;});
+      var cIds={},aIds={},pIds={},aKeys={},cNames={},pUrls={};
+      state.campaigns.forEach(function(c){cIds[c.id]=1;cNames[String(c.name||"").trim().toLowerCase()]=1;});
+      state.accounts.forEach(function(a){aIds[a.id]=1;aKeys[accountKey(a.platform,a.username)]=1;});
+      state.posts.forEach(function(p){pIds[p.id]=1;if(p.url)pUrls[String(p.url).trim().toLowerCase()]=1;});
       inC.forEach(function(c){
-        if(!c||!c.name){skipped++;return;}
-        var id=c.id||uid();
-        if(cIds[id]){skipped++;return;}
-        state.campaigns.push({id:id,name:String(c.name),description:String(c.description||""),
+        if(!c||!String(c.name||"").trim()){invalid++;return;}
+        var id=isUuid(c.id)?c.id:uid();
+        var nameKey=String(c.name).trim().toLowerCase();
+        if(cIds[id]||cNames[nameKey]){skipped++;return;}
+        state.campaigns.push({id:id,name:String(c.name).trim(),description:String(c.description||""),
           status:c.status==="inactive"?"inactive":"active",createdAt:c.createdAt||Date.now()});
-        cIds[id]=1;added.c++;
+        cIds[id]=1;cNames[nameKey]=1;added.c++;
       });
       inA.forEach(function(a){
-        if(!a||!a.username){skipped++;return;}
-        var id=a.id||uid();
-        if(aIds[id]){skipped++;return;}
-        state.accounts.push({id:id,platform:PLATFORMS.indexOf(a.platform)>-1?a.platform:"Other",
-          username:String(a.username),description:String(a.description||""),createdAt:a.createdAt||Date.now()});
-        aIds[id]=1;added.a++;
+        if(!a||!String(a.username||"").trim()){invalid++;return;}
+        var platform=normalizePlatform(a.platform);
+        var username=String(a.username).trim();
+        var key=accountKey(platform,username);
+        var id=isUuid(a.id)?String(a.id).trim():uid();
+        if(aIds[id]||aKeys[key]){skipped++;return;}
+        state.accounts.push({id:id,platform:platform,username:username,
+          description:String(a.description||""),createdAt:a.createdAt||Date.now()});
+        aIds[id]=1;aKeys[key]=1;added.a++;
       });
       inP.forEach(function(p){
-        if(!p||!p.title){skipped++;return;}
-        var id=p.id||uid();
-        if(pIds[id]){skipped++;return;}
-        state.posts.push({id:id,campaignId:p.campaignId||"",campaignName:String(p.campaignName||""),
-          accountId:p.accountId||"",accountName:String(p.accountName||""),
-          platform:PLATFORMS.indexOf(p.platform)>-1?p.platform:"Other",
-          title:String(p.title),url:normalizeUrl(p.url||""),
+        var title=p&&(p.title||p.video_title);
+        if(!p||!String(title||"").trim()){invalid++;return;}
+        var id=isUuid(p.id)?p.id:uid();
+        var url=normalizeUrl(p.url||p.video_url||"");
+        if(pIds[id]||(url&&pUrls[url.toLowerCase()])){skipped++;return;}
+        state.posts.push({id:id,campaignId:p.campaignId||p.campaign_id||"",campaignName:String(p.campaignName||""),
+          accountId:p.accountId||p.social_account_id||"",accountName:String(p.accountName||""),
+          platform:normalizePlatform(p.platform),title:String(title).trim(),url:url,
           date:p.date||todayStr(),time:p.time||"00:00",createdAt:p.createdAt||Date.now()});
-        pIds[id]=1;added.p++;
+        pIds[id]=1;if(url)pUrls[url.toLowerCase()]=1;added.p++;
       });
       save(); renderAll();
-      result.textContent="Import done — added "+added.c+" campaigns, "+added.a+" accounts, "+added.p+" posts. Skipped "+skipped+" duplicates. Nothing was deleted.";
+      result.textContent="Import done — added "+added.c+" campaigns, "+added.a+" accounts, "+added.p+" posts. Skipped "+skipped+" duplicates"+(invalid?", "+invalid+" invalid rows":"")+". Nothing was deleted.";
       result.className="alert show";
       result.style.background="var(--primary-soft)"; result.style.color="var(--primary)";
-      toast("Import complete");
+      toast("Import complete: "+(added.c+added.a+added.p)+" added");
     }catch(err){
-      result.textContent="That file could not be imported. Choose a ClipTrack JSON backup.";
+      result.textContent="Import failed — choose a ClipTrack JSON backup, or a CSV/TXT with platform,username columns. Nothing was changed.";
       result.className="alert alert-error show"; result.style.background=""; result.style.color="";
     }
     $("import-file").value="";
