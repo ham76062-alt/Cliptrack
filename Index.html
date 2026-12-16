@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ClipTrack</title>
+<style>
+  :root{
+    --bg:#f5f7f5; --surface:#ffffff; --surface-2:#eef3f0;
+    --ink:#14201a; --muted:#64736b; --border:#dde5df;
+    --primary:#0b6b4f; --primary-ink:#ffffff; --primary-soft:#e2f2ea;
+    --danger:#b3261e; --danger-soft:#fdecea; --warn:#8a5a00; --warn-soft:#fff3d6;
+    --shadow:0 1px 2px rgba(20,32,26,.05),0 8px 24px rgba(20,32,26,.05);
+    --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1411; --surface:#18201b; --surface-2:#1f2a23;
+      --ink:#edf3ef; --muted:#9fb0a5; --border:#2a382f;
+      --primary:#2ea87e; --primary-ink:#07130d; --primary-soft:#173528;
+      --danger:#ff8a80; --danger-soft:#3a1d1a; --warn:#ffcf7d; --warn-soft:#3a2d12;
+      --shadow:none;
+    }
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.45;
+    -webkit-text-size-adjust:100%;
+  }
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  a{color:var(--primary)}
+  :focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+
+  /* ---------- layout ---------- */
+  .sidebar{display:none}
+  main{
+    width:100%;max-width:980px;margin:0 auto;min-width:0;
+    padding:20px 16px calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  .view{display:none;min-width:0}
+  .view.active{display:block}
+  .view-head{margin:4px 0 18px}
+  .view-head h1{font-size:30px;line-height:1.1;margin:0 0 4px;letter-spacing:-.02em}
+  .view-head p{margin:0;color:var(--muted);font-size:15px}
+
+  /* ---------- cards & stats ---------- */
+  .card{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:18px;margin:0 0 16px;min-width:0;max-width:100%;
+  }
+  .card h2{font-size:19px;margin:0 0 4px;letter-spacing:-.01em}
+  .card .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 16px}
+  .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;min-width:0}
+  .stat .num{font-size:34px;font-weight:800;line-height:1;letter-spacing:-.03em}
+  .stat .label{color:var(--muted);font-size:13.5px;margin-top:6px}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    min-height:44px;padding:10px 16px;border-radius:13px;border:1px solid var(--border);
+    background:var(--surface);color:var(--ink);font-weight:600;font-size:15px;
+    text-decoration:none;max-width:100%;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+  .btn-big{width:100%;min-height:58px;font-size:17px;font-weight:800;letter-spacing:.02em;border-radius:16px;margin:0 0 16px}
+  .btn-danger{color:var(--danger);border-color:var(--border)}
+  .btn-small{min-height:38px;padding:7px 12px;font-size:14px;border-radius:11px}
+  .btn-block{width:100%}
+  .btn-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .btn-row .btn{flex:1 1 auto}
+
+  /* ---------- forms (iOS overflow-proof) ---------- */
+  form{min-width:0;max-width:100%}
+  .field{margin:0 0 16px;min-width:0;max-width:100%}
+  .field label{display:block;font-weight:700;font-size:15px;margin:0 0 7px}
+  .field label .opt{color:var(--muted);font-weight:500}
+  .field .hint{color:var(--muted);font-size:13.5px;margin:6px 0 0}
+  input[type="text"],input[type="url"],input[type="search"],input[type="date"],input[type="time"],
+  select,textarea{
+    display:block;width:100%;min-width:0;max-width:100%;
+    min-height:52px;padding:12px 14px;font-size:16px;
+    background:var(--surface);color:var(--ink);
+    border:1px solid var(--border);border-radius:14px;
+    -webkit-appearance:none;appearance:none;
+  }
+  textarea{min-height:76px;resize:vertical}
+  select{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 14px center;padding-right:40px;
+  }
+  input[type="date"],input[type="time"]{text-align:left}
+  /* CRITICAL: date + time STACK full-width on mobile so iOS native
+     controls can never overlap or push past the card edge. */
+  .datetime-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;max-width:100%}
+  .datetime-grid .field{min-width:0;max-width:100%}
+  @media (min-width:640px){
+    .datetime-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+  }
+  .alert{border-radius:14px;padding:13px 15px;font-size:14.5px;margin:0 0 16px;display:none}
+  .alert.show{display:block}
+  .alert-warn{background:var(--warn-soft);color:var(--warn)}
+  .alert-error{background:var(--danger-soft);color:var(--danger)}
+
+  /* ---------- lists ---------- */
+  .item{
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:16px;margin:0 0 12px;min-width:0;max-width:100%;
+  }
+  .item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0}
+  .item h3{font-size:16.5px;margin:0;overflow-wrap:anywhere;min-width:0}
+  .item .meta{color:var(--muted);font-size:13.5px;margin-top:3px;overflow-wrap:anywhere}
+  .item .desc{color:var(--muted);font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
+  .badge{
+    flex:0 0 auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;
+    background:var(--primary-soft);color:var(--primary);
+  }
+  .badge-off{background:var(--surface-2);color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;
+    background:var(--surface-2);border-radius:999px;padding:4px 10px;max-width:100%;
+    overflow-wrap:anywhere;
+  }
+  .dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+  .post-link{display:inline-block;margin-top:9px;font-size:14px;font-weight:600;overflow-wrap:anywhere;padding:4px 0}
+  .empty{
+    text-align:center;color:var(--muted);padding:28px 18px;
+    background:var(--surface);border:1px dashed var(--border);border-radius:var(--radius);
+    margin:0 0 12px;
+  }
+  .empty strong{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+  .empty .btn{margin-top:14px}
+  .day-heading{font-size:15px;font-weight:800;margin:20px 0 10px;color:var(--muted)}
+  .day-heading:first-child{margin-top:0}
+  .filter-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+  @media (min-width:640px){.filter-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}}
+
+  /* ---------- bottom nav (mobile) ---------- */
+  .bottom-nav{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+    background:var(--surface);border-top:1px solid var(--border);
+    padding:6px 4px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  .bottom-nav button{
+    background:none;border:0;min-height:52px;min-width:0;padding:4px 2px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    color:var(--muted);font-size:11px;font-weight:600;border-radius:12px;
+  }
+  .bottom-nav button svg{width:22px;height:22px;flex:0 0 auto}
+  .bottom-nav button.active{color:var(--primary)}
+  .bottom-nav .record-fab{
+    width:50px;height:50px;border-radius:50%;background:var(--primary);color:var(--primary-ink);
+    display:flex;align-items:center;justify-content:center;margin-top:-18px;
+    box-shadow:0 6px 16px rgba(11,107,79,.35);
+  }
+  .bottom-nav .record-fab svg{width:26px;height:26px}
+
+  /* ---------- toast + modal ---------- */
+  .toast{
+    position:fixed;left:50%;transform:translate(-50%,20px);bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:999px;
+    font-size:14.5px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:60;
+    max-width:calc(100vw - 32px);text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .modal-back{
+    position:fixed;inset:0;background:rgba(10,16,12,.5);z-index:70;display:none;
+    align-items:flex-end;justify-content:center;padding:16px;
+  }
+  .modal-back.show{display:flex}
+  .modal{background:var(--surface);border-radius:20px;padding:20px;width:100%;max-width:440px;min-width:0}
+  .modal h2{margin:0 0 8px;font-size:19px}
+  .modal p{margin:0;color:var(--muted);font-size:14.5px;overflow-wrap:anywhere}
+  @media (min-width:640px){.modal-back{align-items:center}}
+
+  /* ---------- desktop sidebar ---------- */
+  @media (min-width:900px){
+    .bottom-nav{display:none}
+    .sidebar{
+      display:flex;flex-direction:column;gap:4px;
+      position:fixed;left:0;top:0;bottom:0;width:244px;z-index:40;
+      background:var(--surface);border-right:1px solid var(--border);padding:24px 16px;
+    }
+    .brand{font-size:22px;font-weight:800;letter-spacing:-.02em;padding:0 10px 18px}
+    .brand span{color:var(--primary)}
+    .sidebar button{
+      display:flex;align-items:center;gap:11px;min-height:48px;padding:10px 12px;
+      background:none;border:0;border-radius:13px;color:var(--muted);
+      font-size:15.5px;font-weight:600;text-align:left;width:100%;
+    }
+    .sidebar button svg{width:21px;height:21px;flex:0 0 auto}
+    .sidebar button.active{background:var(--primary-soft);color:var(--primary)}
+    .sidebar .side-record{background:var(--primary);color:var(--primary-ink);justify-content:center;margin:8px 0}
+    .sidebar .side-record.active{background:var(--primary);color:var(--primary-ink)}
+    main{margin-left:244px;padding:34px 34px 60px;max-width:1060px}
+    .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .toast{bottom:28px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<nav class="sidebar" aria-label="Main">
+  <div class="brand">Clip<span>Track</span></div>
+  <button type="button" data-nav="dashboard"></button>
+  <button type="button" data-nav="campaigns"></button>
+  <button type="button" class="side-record" data-nav="record"></button>
+  <button type="button" data-nav="history"></button>
+  <button type="button" data-nav="accounts"></button>
+  <button type="button" data-nav="settings"></button>
+</nav>
+
+<main>
+  <!-- ============ DASHBOARD ============ -->
+  <section class="view" id="view-dashboard">
+    <div class="view-head">
+      <h1>Dashboard</h1>
+      <p id="dash-date"></p>
+    </div>
+    <button type="button" class="btn btn-primary btn-big" data-nav="record">＋ Record New Post</button>
+    <div class="stats">
+      <div class="stat"><div class="num" id="stat-today">0</div><div class="label">Posted today</div></div>
+      <div class="stat"><div class="num" id="stat-week">0</div><div class="label">Posted this week</div></div>
+      <div class="stat"><div class="num" id="stat-campaigns">0</div><div class="label">Active campaigns</div></div>
+      <div class="stat"><div class="num" id="stat-accounts">0</div><div class="label">Accounts</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Daily overview</h2>
+      <p class="sub">Pick a day to see exactly what you posted.</p>
+      <div class="field" style="margin-bottom:6px">
+        <label for="daily-date">Date</label>
+        <input type="date" id="daily-date" />
+      </div>
+      <div id="daily-summary"></div>
+      <div id="daily-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent activity</h2>
+      <p class="sub">Your latest recorded posts.</p>
+      <div id="recent-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ CAMPAIGNS ============ -->
+  <section class="view" id="view-campaigns">
+    <div class="view-head"><h1>Campaigns</h1><p>Every clipping campaign you post for.</p></div>
+    <div class="card">
+      <h2 id="campaign-form-title">Add campaign</h2>
+      <p class="sub">One campaign can be posted on many platforms and accounts.</p>
+      <form id="campaign-form">
+        <div class="field">
+          <label for="campaign-name">Campaign name</label>
+          <input type="text" id="campaign-name" placeholder="e.g. Spyro" autocomplete="off" required />
+        </div>
+        <div class="field">
+          <label for="campaign-desc">Description <span class="opt">(optional)</span></label>
+          <textarea id="campaign-desc" placeholder="Notes about this campaign"></textarea>
+        </div>
+        <div class="field">
+          <label for="campaign-status">Status</label>
+          <select id="campaign-status">
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="campaign-submit">Add Campaign</button>
+        <div class="btn-row" id="campaign-cancel-row" style="display:none">
+          <button type="button" class="btn" id="campaign-cancel">Cancel editing</button>
+        </div>
+      </form>
+    </div>
+    <div id="campaign-list"></div>
+  </section>
+
+  <!-- ============ ACCOUNTS ============ -->
+  <section class="view" id="view-accounts">
+    <div class="view-head"><h1>Accounts</h1><p>Add as many accounts per platform as you use.</p></div>
+    <div class="card">
+      <h2 id="account-form-title">Add account</h2>
+      <p class="sub">For example two TikTok pages and two Instagram pages.</p>
+      <form id="account-form">
+        <div class="field">
+          <label for="account-platform">Platform</label>
+          <select id="account-platform"></select>
+        </div>
+        <div class="field">
+          <label for="account-username">Username / page name</label>
+          <input type="text" id="account-username" placeholder="e.g. @clipblit.z" autocomplete="off" required />
+        </div>
+        <div class="field">
+          <label for="account-desc">Description <span class="opt">(optional)</span></label>
+          <textarea id="account-desc" placeholder="Notes about this account"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="account-submit">Add Account</button>
+        <div class="btn-row" id="account-cancel-row" style="display:none">
+          <button type="button" class="btn" id="account-cancel">Cancel editing</button>
+        </div>
+      </form>
+    </div>
+    <div id="account-list"></div>
+  </section>
+
+  <!-- ============ RECORD POST ============ -->
+  <section class="view" id="view-record">
+    <div class="view-head"><h1 id="record-title">Record Post</h1><p id="record-sub">Save it now so you never forget where you posted.</p></div>
+    <div class="card">
+      <div class="alert alert-warn" id="record-warn" role="alert"></div>
+      <form id="record-form">
+        <div class="field">
+          <label for="post-campaign">1. Campaign</label>
+          <select id="post-campaign" required></select>
+          <p class="hint" id="post-campaign-hint" style="display:none">
+            No campaigns yet. <button type="button" class="btn btn-small" data-nav="campaigns" style="margin-left:6px">Add a campaign</button>
+          </p>
+        </div>
+        <div class="field">
+          <label for="post-platform">2. Platform</label>
+          <select id="post-platform"></select>
+        </div>
+        <div class="field">
+          <label for="post-account">3. Account / page</label>
+          <select id="post-account" required></select>
+          <p class="hint" id="post-account-hint" style="display:none">
+            No account on this platform yet. <button type="button" class="btn btn-small" id="goto-add-account" style="margin-left:6px">Add account</button>
+          </p>
+        </div>
+        <div class="field">
+          <label for="post-title">4. Video title / description</label>
+          <input type="text" id="post-title" placeholder="e.g. Elon Musk has a Boxabl Casita" autocomplete="off" required />
+        </div>
+        <div class="field">
+          <label for="post-url">Video URL <span class="opt">(optional)</span></label>
+          <input type="url" id="post-url" placeholder="Paste the published video link" autocomplete="off" inputmode="url" />
+        </div>
+        <div class="datetime-grid">
+          <div class="field">
+            <label for="post-date">Date posted</label>
+            <input type="date" id="post-date" required />
+          </div>
+          <div class="field">
+            <label for="post-time">Time posted</label>
+            <input type="time" id="post-time" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="post-submit" style="min-height:58px;font-size:17px;font-weight:800">✓ SAVE POST</button>
+        <div class="btn-row">
+          <button type="button" class="btn" id="post-cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="view" id="view-history">
+    <div class="view-head"><h1>Posting History</h1><p id="history-count">All recorded posts, newest first.</p></div>
+    <div class="card">
+      <div class="field">
+        <label for="filter-search">Search title</label>
+        <input type="search" id="filter-search" placeholder="Search videos…" autocomplete="off" />
+      </div>
+      <div class="filter-grid">
+        <div class="field">
+          <label for="filter-campaign">Campaign</label>
+          <select id="filter-campaign"></select>
+        </div>
+        <div class="field">
+          <label for="filter-platform">Platform</label>
+          <select id="filter-platform"></select>
+        </div>
+        <div class="field">
+          <label for="filter-account">Account</label>
+          <select id="filter-account"></select>
+        </div>
+        <div class="field">
+          <label for="filter-date">Date</label>
+          <input type="date" id="filter-date" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-block" id="filter-clear">Clear filters</button>
+    </div>
+    <div id="history-list"></div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view" id="view-settings">
+    <div class="view-head"><h1>Settings</h1><p>Backup and move your records.</p></div>
+    <div class="card">
+      <h2>Your data</h2>
+      <p class="sub" id="settings-counts"></p>
+      <p class="sub">Records save in this browser on this device. Export a backup to move them to another phone or laptop, or to keep them safe.</p>
+      <button type="button" class="btn btn-primary btn-block" id="export-btn">Export all records (JSON)</button>
+    </div>
+    <div class="card">
+      <h2>Import records</h2>
+      <p class="sub">Importing merges with what you already have. Nothing is deleted, and duplicates are skipped.</p>
+      <div class="field">
+        <label for="import-file">Backup file</label>
+        <input type="file" id="import-file" accept=".json,application/json" style="display:block;width:100%;min-width:0;max-width:100%;min-height:52px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font-size:15px" />
+      </div>
+      <div class="alert" id="import-result" role="status"></div>
+    </div>
+    <div class="card">
+      <h2>About</h2>
+      <p class="sub" style="margin-bottom:0">ClipTrack — one place to remember which campaign, platform, account and video you posted.</p>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav" aria-label="Main">
+  <button type="button" data-nav="dashboard"></button>
+  <button type="button" data-nav="campaigns"></button>
+  <button type="button" data-nav="record" aria-label="Record post"></button>
+  <button type="button" data-nav="history"></button>
+  <button type="button" data-nav="accounts"></button>
+  <button type="button" data-nav="settings"></button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal-back" id="modal-back">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title">Delete?</h2>
+    <p id="modal-text"></p>
+    <div class="btn-row">
+      <button type="button" class="btn" id="modal-cancel">Keep it</button>
+      <button type="button" class="btn btn-danger" id="modal-confirm">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var PLATFORMS = ["TikTok","Instagram","YouTube","Facebook","X","Other"];
+var PLATFORM_COLORS = {TikTok:"#111111",Instagram:"#d62976",YouTube:"#e62117",Facebook:"#1877f2",X:"#111111",Other:"#8a8a8a"};
+var STORAGE_KEY = "cliptrack-html-v1";
+
+var ICONS = {
+  dashboard:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+  campaigns:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-7-4 16-6-4-3 5v-6z"/></svg>',
+  record:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  history:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  accounts:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.2 3.8 4.7"/></svg>',
+  settings:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>'
+};
+var NAV_LABELS = {dashboard:"Home",campaigns:"Campaigns",record:"Record",history:"History",accounts:"Accounts",settings:"Settings"};
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function uid(){return Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}
+function pad(n){return (n<10?"0":"")+n;}
+function localDateStr(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function localTimeStr(d){return pad(d.getHours())+":"+pad(d.getMinutes());}
+function todayStr(){return localDateStr(new Date());}
+function parseDateStr(s){var p=String(s||"").split("-");return new Date(+p[0],(+p[1]||1)-1,+p[2]||1);}
+function fmtDate(s){
+  if(!s) return "";
+  return parseDateStr(s).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"});
+}
+function fmtTime(t){
+  if(!t) return "";
+  var p=t.split(":"),h=+p[0],m=p[1]||"00";
+  var suffix=h>=12?"PM":"AM"; var h12=h%12; if(h12===0)h12=12;
+  return h12+":"+m+" "+suffix;
+}
+function normalizeUrl(u){
+  u=String(u||"").trim(); if(!u) return "";
+  if(!/^https?:\/\//i.test(u)) u="https://"+u;
+  return u;
+}
+
+/* ---------- state ---------- */
+var state = {campaigns:[],accounts:[],posts:[]};
+try{
+  var raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    var parsed = JSON.parse(raw);
+    if(parsed && typeof parsed==="object"){
+      state.campaigns = Array.isArray(parsed.campaigns)?parsed.campaigns:[];
+      state.accounts  = Array.isArray(parsed.accounts)?parsed.accounts:[];
+      state.posts     = Array.isArray(parsed.posts)?parsed.posts:[];
+    }
+  }
+}catch(e){/* storage unavailable: run in-memory */}
+function save(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+}
+function campaignById(id){for(var i=0;i<state.campaigns.length;i++)if(state.campaigns[i].id===id)return state.campaigns[i];return null;}
+function accountById(id){for(var i=0;i<state.accounts.length;i++)if(state.accounts[i].id===id)return state.accounts[i];return null;}
+function postCampaignName(p){var c=campaignById(p.campaignId);return c?c.name:(p.campaignName||"Deleted campaign");}
+function postAccountName(p){var a=accountById(p.accountId);return a?a.username:(p.accountName||"Deleted account");}
+function sortedPosts(list){
+  return list.slice().sort(function(a,b){
+    var ka=(a.date||"")+"T"+(a.time||"00:00"), kb=(b.date||"")+"T"+(b.time||"00:00");
+    if(ka!==kb) return ka<kb?1:-1;
+    return (b.createdAt||0)-(a.createdAt||0);
+  });
+}
+
+/* ---------- toast + modal ---------- */
+var toastTimer=null;
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){t.classList.remove("show");},2600);
+}
+var modalAction=null;
+function confirmDelete(title,text,action){
+  $("modal-title").textContent=title;
+  $("modal-text").textContent=text;
+  modalAction=action;
+  $("modal-back").classList.add("show");
+}
+$("modal-cancel").addEventListener("click",function(){$("modal-back").classList.remove("show");modalAction=null;});
+$("modal-confirm").addEventListener("click",function(){
+  $("modal-back").classList.remove("show");
+  if(modalAction) modalAction();
+  modalAction=null;
+});
+$("modal-back").addEventListener("click",function(e){if(e.target===this){this.classList.remove("show");modalAction=null;}});
+
+/* ---------- navigation ---------- */
+var currentView="dashboard";
+function buildNav(){
+  var btns=document.querySelectorAll("[data-nav]");
+  for(var i=0;i<btns.length;i++){
+    var b=btns[i], name=b.getAttribute("data-nav");
+    if(b.closest(".bottom-nav")){
+      b.innerHTML = name==="record"
+        ? '<span class="record-fab">'+ICONS.record+'</span><span>Record</span>'
+        : ICONS[name]+'<span>'+NAV_LABELS[name]+'</span>';
+    }else if(b.closest(".sidebar")){
+      b.innerHTML = ICONS[name]+'<span>'+(name==="record"?"Record Post":NAV_LABELS[name]==="Home"?"Dashboard":NAV_LABELS[name])+'</span>';
+    }
+  }
+}
+function showView(name){
+  currentView=name;
+  var views=document.querySelectorAll(".view");
+  for(var i=0;i<views.length;i++) views[i].classList.toggle("active",views[i].id==="view-"+name);
+  var btns=document.querySelectorAll("[data-nav]");
+  for(var j=0;j<btns.length;j++){
+    if(btns[j].closest(".bottom-nav")||btns[j].closest(".sidebar")){
+      var on=btns[j].getAttribute("data-nav")===name;
+      btns[j].classList.toggle("active",on);
+      if(on) btns[j].setAttribute("aria-current","page"); else btns[j].removeAttribute("aria-current");
+    }
+  }
+  if(name==="record" && !editingPostId) prepareRecordForm();
+  renderAll();
+  window.scrollTo(0,0);
+}
+document.addEventListener("click",function(e){
+  var nav=e.target.closest("[data-nav]");
+  if(nav){ showView(nav.getAttribute("data-nav")); return; }
+  var act=e.target.closest("[data-action]");
+  if(act) handleAction(act.getAttribute("data-action"),act.getAttribute("data-id"));
+});
+
+/* ---------- post card ---------- */
+function postCard(p,showDate){
+  var url=normalizeUrl(p.url);
+  var html='<div class="item"><div class="item-top"><h3>'+esc(p.title)+'</h3>'+
+    '<span class="badge">'+esc(fmtTime(p.time))+'</span></div>';
+  if(showDate) html+='<div class="meta">'+esc(fmtDate(p.date))+'</div>';
+  html+='<div class="chips">'+
+    '<span class="chip">'+esc(postCampaignName(p))+'</span>'+
+    '<span class="chip"><span class="dot" style="background:'+(PLATFORM_COLORS[p.platform]||"#888")+'"></span>'+esc(p.platform)+'</span>'+
+    '<span class="chip">'+esc(postAccountName(p))+'</span></div>';
+  if(url) html+='<a class="post-link" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Open video ↗</a>';
+  html+='<div class="btn-row">'+
+    '<button type="button" class="btn btn-small" data-action="edit-post" data-id="'+esc(p.id)+'">Edit</button>'+
+    '<button type="button" class="btn btn-small btn-danger" data-action="delete-post" data-id="'+esc(p.id)+'">Delete</button>'+
+    '</div></div>';
+  return html;
+}
+
+/* ---------- dashboard ---------- */
+function renderDashboard(){
+  var now=new Date(), today=todayStr();
+  $("dash-date").textContent=now.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  var monday=new Date(now); var shift=(now.getDay()+6)%7;
+  monday.setDate(now.getDate()-shift); monday.setHours(0,0,0,0);
+  var sunday=new Date(monday); sunday.setDate(monday.getDate()+6);
+  var weekStart=localDateStr(monday), weekEnd=localDateStr(sunday);
+  var todayCount=0,weekCount=0;
+  state.posts.forEach(function(p){
+    if(p.date===today)todayCount++;
+    if(p.date>=weekStart&&p.date<=weekEnd)weekCount++;
+  });
+  $("stat-today").textContent=todayCount;
+  $("stat-week").textContent=weekCount;
+  $("stat-campaigns").textContent=state.campaigns.filter(function(c){return c.status==="active";}).length;
+  $("stat-accounts").textContent=state.accounts.length;
+
+  var daily=$("daily-date").value||today;
+  var dayPosts=sortedPosts(state.posts.filter(function(p){return p.date===daily;}));
+  var camps={},accts={};
+  dayPosts.forEach(function(p){camps[postCampaignName(p)]=1;accts[p.platform+" · "+postAccountName(p)]=1;});
+  var summary='<p class="sub" style="margin:12px 0 8px"><strong style="color:var(--ink)">'+dayPosts.length+'</strong> '+(dayPosts.length===1?"video":"videos")+' posted'+(daily===today?" today":" on "+esc(fmtDate(daily)))+'.</p>';
+  var campNames=Object.keys(camps),acctNames=Object.keys(accts);
+  if(campNames.length) summary+='<div class="chips" style="margin:0 0 6px">'+campNames.map(function(n){return '<span class="chip">'+esc(n)+'</span>';}).join("")+'</div>';
+  if(acctNames.length) summary+='<div class="chips" style="margin:0 0 10px">'+acctNames.map(function(n){return '<span class="chip">'+esc(n)+'</span>';}).join("")+'</div>';
+  $("daily-summary").innerHTML=summary;
+  $("daily-list").innerHTML=dayPosts.length
+    ? dayPosts.map(function(p){return postCard(p,false);}).join("")
+    : '<div class="empty"><strong>Nothing posted '+(daily===today?"today yet":"that day")+'</strong>Tap Record New Post after you publish a video.</div>';
+
+  var recent=sortedPosts(state.posts).slice(0,5);
+  $("recent-list").innerHTML=recent.length
+    ? recent.map(function(p){return postCard(p,true);}).join("")
+    : '<div class="empty"><strong>No posts recorded yet</strong>Add a campaign and an account, then record your first post.<br><button type="button" class="btn btn-primary" data-nav="campaigns">Add a campaign</button></div>';
+}
+
+/* ---------- campaigns ---------- */
+var editingCampaignId=null;
+function renderCampaigns(){
+  var list=$("campaign-list");
+  if(!state.campaigns.length){
+    list.innerHTML='<div class="empty"><strong>No campaigns yet</strong>Add your first campaign above.</div>';
+    return;
+  }
+  var sorted=state.campaigns.slice().sort(function(a,b){
+    if(a.status!==b.status) return a.status==="active"?-1:1;
+    return a.name.localeCompare(b.name);
+  });
+  list.innerHTML=sorted.map(function(c){
+    var count=state.posts.filter(function(p){return p.campaignId===c.id;}).length;
+    var active=c.status==="active";
+    return '<div class="item"><div class="item-top"><h3>'+esc(c.name)+'</h3>'+
+      '<span class="badge'+(active?"":" badge-off")+'">'+(active?"Active":"Inactive")+'</span></div>'+
+      '<div class="meta">'+count+' '+(count===1?"post":"posts")+' · Added '+esc(fmtDate(localDateStr(new Date(c.createdAt||Date.now()))))+'</div>'+
+      (c.description?'<p class="desc">'+esc(c.description)+'</p>':"")+
+      '<div class="btn-row">'+
+      '<button type="button" class="btn btn-small" data-action="view-campaign-posts" data-id="'+esc(c.id)+'">View posts</button>'+
+      '<button type="button" class="btn btn-small" data-action="edit-campaign" data-id="'+esc(c.id)+'">Edit</button>'+
+      '<button type="button" class="btn btn-small" data-action="toggle-campaign" data-id="'+esc(c.id)+'">'+(active?"Deactivate":"Activate")+'</button>'+
+      '<button type="button" class="btn btn-small btn-danger" data-action="delete-campaign" data-id="'+esc(c.id)+'">Delete</button>'+
+      '</div></div>';
+  }).join("");
+}
+function resetCampaignForm(){
+  editingCampaignId=null;
+  $("campaign-form").reset();
+  $("campaign-form-title").textContent="Add campaign";
+  $("campaign-submit").textContent="Add Campaign";
+  $("campaign-cancel-row").style.display="none";
+}
+$("campaign-cancel").addEventListener("click",resetCampaignForm);
+$("campaign-form").addEventListener("submit",function(e){
+  e.preventDefault();
+  var name=$("campaign-name").value.trim();
+  if(!name){toast("Enter a campaign name");return;}
+  var desc=$("campaign-desc").value.trim(), status=$("campaign-status").value;
+  if(editingCampaignId){
+    var c=campaignById(editingCampaignId);
+    if(c){c.name=name;c.description=desc;c.status=status;}
+    toast("Campaign updated");
+  }else{
+    state.campaigns.push({id:uid(),name:name,description:desc,status:status,createdAt:Date.now()});
+    toast("Campaign added");
+  }
+  save(); resetCampaignForm(); renderAll();
+});
+
+/* ---------- accounts ---------- */
+var editingAccountId=null;
+function fillPlatformSelect(sel,includeAll){
+  var cur=sel.value;
+  sel.innerHTML=(includeAll?'<option value="">All platforms</option>':"")+
+    PLATFORMS.map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>';}).join("");
+  if(cur) sel.value=cur;
+}
+function renderAccounts(){
+  var list=$("account-list");
+  if(!state.accounts.length){
+    list.innerHTML='<div class="empty"><strong>No accounts yet</strong>Add the pages you post on above.</div>';
+    return;
+  }
+  var html="";
+  PLATFORMS.forEach(function(platform){
+    var group=state.accounts.filter(function(a){return a.platform===platform;})
+      .sort(function(a,b){return a.username.localeCompare(b.username);});
+    if(!group.length)return;
+    html+='<div class="day-heading">'+esc(platform)+' · '+group.length+'</div>';
+    html+=group.map(function(a){
+      var count=state.posts.filter(function(p){return p.accountId===a.id;}).length;
+      return '<div class="item"><div class="item-top"><h3>'+esc(a.username)+'</h3>'+
+        '<span class="badge"><span class="dot" style="display:inline-block;background:'+(PLATFORM_COLORS[a.platform]||"#888")+';margin-right:5px"></span>'+esc(a.platform)+'</span></div>'+
+        '<div class="meta">'+count+' '+(count===1?"post":"posts")+' · Added '+esc(fmtDate(localDateStr(new Date(a.createdAt||Date.now()))))+'</div>'+
+        (a.description?'<p class="desc">'+esc(a.description)+'</p>':"")+
+        '<div class="btn-row">'+
+        '<button type="button" class="btn btn-small" data-action="edit-account" data-id="'+esc(a.id)+'">Edit</button>'+
+        '<button type="button" class="btn btn-small btn-danger" data-action="delete-account" data-id="'+esc(a.id)+'">Delete</button>'+
+        '</div></div>';
+    }).join("");
+  });
+  list.innerHTML=html;
+}
+function resetAccountForm(){
+  editingAccountId=null;
+  var platform=$("account-platform").value;
+  $("account-form").reset();
+  if(platform) $("account-platform").value=platform;
+  $("account-form-title").textContent="Add account";
+  $("account-submit").textContent="Add Account";
+  $("account-cancel-row").style.display="none";
+}
+$("account-cancel").addEventListener("click",resetAccountForm);
+$("account-form").addEventListener("submit",function(e){
+  e.preventDefault();
+  var username=$("account-username").value.trim();
+  if(!username){toast("Enter a username / page name");return;}
+  var platform=$("account-platform").value, desc=$("account-desc").value.trim();
+  if(editingAccountId){
+    var a=accountById(editingAccountId);
+    if(a){a.platform=platform;a.username=username;a.description=desc;}
+    toast("Account updated");
+  }else{
+    state.accounts.push({id:uid(),platform:platform,username:username,description:desc,createdAt:Date.now()});
+    toast("Account added");
+  }
+  save(); resetAccountForm(); renderAll();
+});
+
+/* ---------- record post ---------- */
+var editingPostId=null;
+var duplicateConfirmed=false;
+function fillCampaignSelect(){
+  var sel=$("post-campaign"), cur=sel.value;
+  var sorted=state.campaigns.slice().sort(function(a,b){
+    if(a.status!==b.status) return a.status==="active"?-1:1;
+    return a.name.localeCompare(b.name);
+  });
+  sel.innerHTML=sorted.length
+    ? sorted.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+(c.status==="active"?"":" (inactive)")+'</option>';}).join("")
+    : '<option value="">No campaigns yet</option>';
+  if(cur&&campaignById(cur)) sel.value=cur;
+  $("post-campaign-hint").style.display=sorted.length?"none":"block";
+}
+function fillAccountSelect(){
+  var platform=$("post-platform").value;
+  var sel=$("post-account"), cur=sel.value;
+  var group=state.accounts.filter(function(a){return a.platform===platform;})
+    .sort(function(a,b){return a.username.localeCompare(b.username);});
+  sel.innerHTML=group.length
+    ? group.map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.username)+'</option>';}).join("")
+    : '<option value="">No '+esc(platform)+' accounts yet</option>';
+  if(cur&&accountById(cur)&&accountById(cur).platform===platform) sel.value=cur;
+  $("post-account-hint").style.display=group.length?"none":"block";
+}
+function prepareRecordForm(){
+  editingPostId=null; duplicateConfirmed=false;
+  $("record-title").textContent="Record Post";
+  $("record-sub").textContent="Save it now so you never forget where you posted.";
+  $("post-submit").textContent="✓ SAVE POST";
+  $("record-warn").className="alert alert-warn";
+  $("post-title").value=""; $("post-url").value="";
+  var now=new Date();
+  $("post-date").value=localDateStr(now);
+  $("post-time").value=localTimeStr(now);
+  fillCampaignSelect(); fillAccountSelect();
+}
+$("post-platform").addEventListener("change",function(){fillAccountSelect();duplicateConfirmed=false;});
+["post-campaign","post-account","post-title","post-url","post-date"].forEach(function(id){
+  $(id).addEventListener("input",function(){duplicateConfirmed=false;});
+  $(id).addEventListener("change",function(){duplicateConfirmed=false;});
+});
+$("goto-add-account").addEventListener("click",function(){
+  showView("accounts");
+  $("account-platform").value=$("post-platform").value;
+  $("account-username").focus();
+});
+$("post-cancel").addEventListener("click",function(){
+  editingPostId=null;
+  showView("dashboard");
+});
+$("record-form").addEventListener("submit",function(e){
+  e.preventDefault();
+  var campaignId=$("post-campaign").value;
+  var platform=$("post-platform").value;
+  var accountId=$("post-account").value;
+  var title=$("post-title").value.trim();
+  var url=normalizeUrl($("post-url").value);
+  var date=$("post-date").value, time=$("post-time").value;
+  if(!campaignId){toast("Add a campaign first");showView("campaigns");return;}
+  if(!accountId){toast("Add a "+platform+" account first");return;}
+  if(!title){toast("Enter the video title");$("post-title").focus();return;}
+  if(!date||!time){toast("Set the date and time");return;}
+
+  var dup=state.posts.filter(function(p){
+    if(editingPostId&&p.id===editingPostId)return false;
+    if(url&&normalizeUrl(p.url)===url)return true;
+    return p.campaignId===campaignId&&p.accountId===accountId&&p.date===date&&
+      p.title.trim().toLowerCase()===title.toLowerCase();
+  })[0];
+  if(dup&&!duplicateConfirmed){
+    duplicateConfirmed=true;
+    var warn=$("record-warn");
+    warn.textContent="⚠ This looks like a duplicate — you already recorded “"+dup.title+"” for "+postCampaignName(dup)+" on "+dup.platform+" · "+postAccountName(dup)+" ("+fmtDate(dup.date)+"). Tap SAVE POST again only if this is a different video.";
+    warn.className="alert alert-warn show";
+    warn.scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+
+  var campaign=campaignById(campaignId), account=accountById(accountId);
+  if(editingPostId){
+    for(var i=0;i<state.posts.length;i++){
+      if(state.posts[i].id===editingPostId){
+        state.posts[i].campaignId=campaignId; state.posts[i].campaignName=campaign?campaign.name:"";
+        state.posts[i].accountId=accountId; state.posts[i].accountName=account?account.username:"";
+        state.posts[i].platform=platform; state.posts[i].title=title;
+        state.posts[i].url=url; state.posts[i].date=date; state.posts[i].time=time;
+      }
+    }
+    toast("Post updated");
+  }else{
+    state.posts.push({
+      id:uid(),campaignId:campaignId,campaignName:campaign?campaign.name:"",
+      accountId:accountId,accountName:account?account.username:"",
+      platform:platform,title:title,url:url,date:date,time:time,createdAt:Date.now()
+    });
+    toast("Post saved ✓");
+  }
+  editingPostId=null; duplicateConfirmed=false;
+  save();
+  $("daily-date").value=todayStr();
+  showView("dashboard");
+});
+
+/* ---------- history ---------- */
+function fillFilterSelects(){
+  var fc=$("filter-campaign"), curC=fc.value;
+  fc.innerHTML='<option value="">All campaigns</option>'+state.campaigns.slice()
+    .sort(function(a,b){return a.name.localeCompare(b.name);})
+    .map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}).join("");
+  if(curC) fc.value=curC;
+  fillPlatformSelect($("filter-platform"),true);
+  var fa=$("filter-account"), curA=fa.value;
+  fa.innerHTML='<option value="">All accounts</option>'+state.accounts.slice()
+    .sort(function(a,b){return (a.platform+a.username).localeCompare(b.platform+b.username);})
+    .map(function(a){return '<option value="'+esc(a.id)+'">'+esc(a.platform)+' · '+esc(a.username)+'</option>';}).join("");
+  if(curA) fa.value=curA;
+}
+function renderHistory(){
+  var q=$("filter-search").value.trim().toLowerCase();
+  var fc=$("filter-campaign").value, fp=$("filter-platform").value,
+      fa=$("filter-account").value, fd=$("filter-date").value;
+  var list=sortedPosts(state.posts.filter(function(p){
+    if(q&&p.title.toLowerCase().indexOf(q)===-1)return false;
+    if(fc&&p.campaignId!==fc)return false;
+    if(fp&&p.platform!==fp)return false;
+    if(fa&&p.accountId!==fa)return false;
+    if(fd&&p.date!==fd)return false;
+    return true;
+  }));
+  $("history-count").textContent=list.length+" of "+state.posts.length+" posts shown, newest first.";
+  if(!state.posts.length){
+    $("history-list").innerHTML='<div class="empty"><strong>No posts recorded yet</strong>Record your first post and it will show here.<br><button type="button" class="btn btn-primary" data-nav="record">Record a post</button></div>';
+    return;
+  }
+  if(!list.length){
+    $("history-list").innerHTML='<div class="empty"><strong>No posts match</strong>Try a different search or clear the filters.</div>';
+    return;
+  }
+  var html="",lastDate=null;
+  list.forEach(function(p){
+    if(p.date!==lastDate){html+='<div class="day-heading">'+esc(fmtDate(p.date))+'</div>';lastDate=p.date;}
+    html+=postCard(p,false);
+  });
+  $("history-list").innerHTML=html;
+}
+["filter-search","filter-campaign","filter-platform","filter-account","filter-date"].forEach(function(id){
+  $(id).addEventListener("input",renderHistory);
+  $(id).addEventListener("change",renderHistory);
+});
+$("filter-clear").addEventListener("click",function(){
+  $("filter-search").value="";$("filter-campaign").value="";
+  $("filter-platform").value="";$("filter-account").value="";$("filter-date").value="";
+  renderHistory();
+});
+
+/* ---------- settings: export / import ---------- */
+function renderSettings(){
+  $("settings-counts").textContent=state.campaigns.length+" campaigns · "+state.accounts.length+" accounts · "+state.posts.length+" posts.";
+}
+$("export-btn").addEventListener("click",function(){
+  var payload={app:"ClipTrack",version:1,exportedAt:new Date().toISOString(),
+    campaigns:state.campaigns,accounts:state.accounts,posts:state.posts};
+  var blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="cliptrack-backup-"+todayStr()+".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  toast("Backup exported");
+});
+$("import-file").addEventListener("change",function(){
+  var file=this.files&&this.files[0];
+  var result=$("import-result");
+  if(!file)return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var data=JSON.parse(String(reader.result||""));
+      var src=(data&&data.data&&typeof data.data==="object")?data.data:data;
+      var inC=Array.isArray(src.campaigns)?src.campaigns:[];
+      var inA=Array.isArray(src.accounts)?src.accounts:[];
+      var inP=Array.isArray(src.posts)?src.posts:[];
+      if(!inC.length&&!inA.length&&!inP.length) throw new Error("empty");
+      var added={c:0,a:0,p:0},skipped=0;
+      var cIds={},aIds={},pIds={};
+      state.campaigns.forEach(function(c){cIds[c.id]=1;});
+      state.accounts.forEach(function(a){aIds[a.id]=1;});
+      state.posts.forEach(function(p){pIds[p.id]=1;});
+      inC.forEach(function(c){
+        if(!c||!c.name){skipped++;return;}
+        var id=c.id||uid();
+        if(cIds[id]){skipped++;return;}
+        state.campaigns.push({id:id,name:String(c.name),description:String(c.description||""),
+          status:c.status==="inactive"?"inactive":"active",createdAt:c.createdAt||Date.now()});
+        cIds[id]=1;added.c++;
+      });
+      inA.forEach(function(a){
+        if(!a||!a.username){skipped++;return;}
+        var id=a.id||uid();
+        if(aIds[id]){skipped++;return;}
+        state.accounts.push({id:id,platform:PLATFORMS.indexOf(a.platform)>-1?a.platform:"Other",
+          username:String(a.username),description:String(a.description||""),createdAt:a.createdAt||Date.now()});
+        aIds[id]=1;added.a++;
+      });
+      inP.forEach(function(p){
+        if(!p||!p.title){skipped++;return;}
+        var id=p.id||uid();
+        if(pIds[id]){skipped++;return;}
+        state.posts.push({id:id,campaignId:p.campaignId||"",campaignName:String(p.campaignName||""),
+          accountId:p.accountId||"",accountName:String(p.accountName||""),
+          platform:PLATFORMS.indexOf(p.platform)>-1?p.platform:"Other",
+          title:String(p.title),url:normalizeUrl(p.url||""),
+          date:p.date||todayStr(),time:p.time||"00:00",createdAt:p.createdAt||Date.now()});
+        pIds[id]=1;added.p++;
+      });
+      save(); renderAll();
+      result.textContent="Import done — added "+added.c+" campaigns, "+added.a+" accounts, "+added.p+" posts. Skipped "+skipped+" duplicates. Nothing was deleted.";
+      result.className="alert show";
+      result.style.background="var(--primary-soft)"; result.style.color="var(--primary)";
+      toast("Import complete");
+    }catch(err){
+      result.textContent="That file could not be imported. Choose a ClipTrack JSON backup.";
+      result.className="alert alert-error show"; result.style.background=""; result.style.color="";
+    }
+    $("import-file").value="";
+  };
+  reader.readAsText(file);
+});
+
+/* ---------- row actions ---------- */
+function handleAction(action,id){
+  if(action==="toggle-campaign"){
+    var c=campaignById(id); if(!c)return;
+    c.status=c.status==="active"?"inactive":"active"; save(); renderAll();
+    toast(c.name+" is now "+c.status);
+  }
+  else if(action==="edit-campaign"){
+    var c2=campaignById(id); if(!c2)return;
+    editingCampaignId=id;
+    $("campaign-name").value=c2.name; $("campaign-desc").value=c2.description||"";
+    $("campaign-status").value=c2.status;
+    $("campaign-form-title").textContent="Edit campaign";
+    $("campaign-submit").textContent="Save Changes";
+    $("campaign-cancel-row").style.display="flex";
+    window.scrollTo(0,0); $("campaign-name").focus();
+  }
+  else if(action==="delete-campaign"){
+    var c3=campaignById(id); if(!c3)return;
+    var n=state.posts.filter(function(p){return p.campaignId===id;}).length;
+    confirmDelete("Delete campaign?","“"+c3.name+"” will be deleted."+(n?" Its "+n+" recorded posts stay in your history.":""),function(){
+      state.campaigns=state.campaigns.filter(function(x){return x.id!==id;});
+      if(editingCampaignId===id)resetCampaignForm();
+      save(); renderAll(); toast("Campaign deleted");
+    });
+  }
+  else if(action==="view-campaign-posts"){
+    showView("history");
+    $("filter-campaign").value=id;
+    renderHistory();
+  }
+  else if(action==="edit-account"){
+    var a=accountById(id); if(!a)return;
+    editingAccountId=id;
+    $("account-platform").value=a.platform; $("account-username").value=a.username;
+    $("account-desc").value=a.description||"";
+    $("account-form-title").textContent="Edit account";
+    $("account-submit").textContent="Save Changes";
+    $("account-cancel-row").style.display="flex";
+    window.scrollTo(0,0); $("account-username").focus();
+  }
+  else if(action==="delete-account"){
+    var a2=accountById(id); if(!a2)return;
+    var n2=state.posts.filter(function(p){return p.accountId===id;}).length;
+    confirmDelete("Delete account?","“"+a2.platform+" · "+a2.username+"” will be deleted."+(n2?" Its "+n2+" recorded posts stay in your history.":""),function(){
+      state.accounts=state.accounts.filter(function(x){return x.id!==id;});
+      if(editingAccountId===id)resetAccountForm();
+      save(); renderAll(); toast("Account deleted");
+    });
+  }
+  else if(action==="edit-post"){
+    var p=null;
+    state.posts.forEach(function(x){if(x.id===id)p=x;});
+    if(!p)return;
+    editingPostId=id; duplicateConfirmed=false;
+    showView("record");
+    $("record-title").textContent="Edit Post";
+    $("record-sub").textContent="Change anything, then save.";
+    $("post-submit").textContent="✓ SAVE CHANGES";
+    $("record-warn").className="alert alert-warn";
+    fillCampaignSelect(); $("post-campaign").value=p.campaignId;
+    $("post-platform").value=p.platform;
+    fillAccountSelect(); $("post-account").value=p.accountId;
+    $("post-title").value=p.title; $("post-url").value=p.url||"";
+    $("post-date").value=p.date; $("post-time").value=p.time;
+  }
+  else if(action==="delete-post"){
+    var p2=null;
+    state.posts.forEach(function(x){if(x.id===id)p2=x;});
+    if(!p2)return;
+    confirmDelete("Delete post record?","“"+p2.title+"” ("+p2.platform+" · "+postAccountName(p2)+", "+fmtDate(p2.date)+") will be removed from ClipTrack. The video itself stays online.",function(){
+      state.posts=state.posts.filter(function(x){return x.id!==id;});
+      save(); renderAll(); toast("Post record deleted");
+    });
+  }
+}
+
+/* ---------- init ---------- */
+function renderAll(){
+  renderDashboard(); renderCampaigns(); renderAccounts();
+  fillCampaignSelect(); fillAccountSelect();
+  fillFilterSelects(); renderHistory(); renderSettings();
+}
+buildNav();
+fillPlatformSelect($("account-platform"),false);
+fillPlatformSelect($("post-platform"),false);
+$("daily-date").value=todayStr();
+$("daily-date").addEventListener("change",renderDashboard);
+showView("dashboard");
+})();
+</script>
+</body>
+</html>
